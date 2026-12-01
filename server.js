@@ -1,24 +1,23 @@
-const http = require("http");
-const fs = require("fs");
-const path = require("path");
+const jsonServer = require("json-server");
+
+const server = jsonServer.create();
+const router = jsonServer.router("db.json");
+const middlewares = jsonServer.defaults();
 
 const PORT = process.env.PORT || 3000;
 const USER = process.env.API_USER || "admin";
 const PASS = process.env.API_PASS || "1234";
 
-const db = JSON.parse(fs.readFileSync(path.join(__dirname, "db.json"), "utf8"));
+server.use(middlewares);
 
-const server = http.createServer((req, res) => {
-  // Validar Basic Auth
+// Basic Authentication
+server.use((req, res, next) => {
   const auth = req.headers.authorization || "";
   const [scheme, encoded] = auth.split(" ");
 
   if (scheme !== "Basic" || !encoded) {
-    res.writeHead(401, {
-      "WWW-Authenticate": 'Basic realm="Facturas API"',
-      "Content-Type": "application/json",
-    });
-    return res.end(JSON.stringify({ error: "Autenticación requerida" }));
+    res.setHeader("WWW-Authenticate", 'Basic realm="Facturas API"');
+    return res.status(401).json({ error: "Autenticación requerida" });
   }
 
   const decoded = Buffer.from(encoded, "base64").toString("utf8");
@@ -27,23 +26,15 @@ const server = http.createServer((req, res) => {
   const pass = decoded.slice(separator + 1);
 
   if (user !== USER || pass !== PASS) {
-    res.writeHead(401, {
-      "WWW-Authenticate": 'Basic realm="Facturas API"',
-      "Content-Type": "application/json",
-    });
-    return res.end(JSON.stringify({ error: "Credenciales inválidas" }));
+    res.setHeader("WWW-Authenticate", 'Basic realm="Facturas API"');
+    return res.status(401).json({ error: "Credenciales inválidas" });
   }
 
-  // Rutas
-  if (req.method === "GET" && req.url === "/facturas") {
-    res.writeHead(200, { "Content-Type": "application/json" });
-    return res.end(JSON.stringify(db.facturas));
-  }
-
-  res.writeHead(404, { "Content-Type": "application/json" });
-  res.end(JSON.stringify({ error: "Ruta no encontrada" }));
+  next();
 });
 
-server.listen(PORT, () => {
-  console.log(`Servidor corriendo en el puerto ${PORT}`);
+server.use(router);
+
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`JSON Server corriendo en el puerto ${PORT}`);
 });
